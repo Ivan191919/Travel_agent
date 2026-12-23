@@ -1,190 +1,116 @@
-import store from "/src/store/store.js";
 import axios from "axios";
-import router from "../../router/router.js";
-import { useStore } from 'vuex'
 
+export const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
 
-const getTours = async function () {
+const api = axios.create({ baseURL: API_BASE });
 
-    const data = await axios.get(store.getters.getUrl + 'tours')
-        .then(function (response) {
-        })
-        .catch(error => {
-            console.log(error)
-        })
-
-}
-
-const logout = async function (){
-
-    const data = await axios.get(store.state.url + 'logout', store.getters.config)
-        .then(function (response) {
-            store.state.user_token = null;
-            localStorage.removeItem('token');
-            router.push('/login')
-        })
-        .catch(error => {
-            console.log(error)
-        })
-
-}
-
-const registration = async function (fio, email, password){
-
-    let userData = {
-        fio: fio,
-        email: email,
-        password: password
+api.interceptors.request.use((config) => {
+    const token = localStorage.getItem('token');
+    if (token) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${token}`;
     }
-    const data = await axios.post( store.state.url + 'signup', userData)
-        .then(function (response) {
-            store.state.user_token = response.data.data.user_token;
-            localStorage.token = store.state.user_token;
-        })
-        .catch(error =>{console.log(error)})
+    return config;
+});
 
-    router.push('catalog');
-}
+const unwrapList = (res) => (Array.isArray(res?.data) ? res.data : (res?.data?.data ?? []));
 
-const login = async function (email, password){
+export const mapRegisterPayload = (raw = {}) => ({
+    first_name: raw.name ?? raw.first_name,
+    last_name: raw.surname ?? raw.last_name,
+    patronymic: raw.patronymic ?? null,
+    birth_date: raw.date_of_birth ?? raw.birth_date ?? null,
+    country: raw.country ?? null,
+    phone: raw.telephone_number ?? raw.phone ?? null,
+    email: raw.email,
+    passport_series: raw.passport_series ?? null,
+    passport_number: raw.passport_number ?? null,
+    password: raw.password,
+});
 
-    let userData = {
-        email: email,
-        password: password
-    }
+export const normalizeUser = (u) => {
+    if (!u) return null;
+    return {
+        ...u,
+        name: u.first_name,
+        surname: u.last_name,
+        date_of_birth: u.birth_date,
+        telephone_number: u.phone,
+    };
+};
 
-    const data = await axios.post(store.state.url + 'login', userData)
-        .then(function (response) {
-            console.log(response);
-            store.state.user_token = response.data.data.user_token;
-            localStorage.token = store.state.user_token;
-        })
-        .catch(error => {
-            console.log(error)
-        })
-    router.push('catalog');
+export const registerRequest = async (rawUserData) => {
+    const res = await api.post('/auth/register', mapRegisterPayload(rawUserData));
+    return res.data;
+};
 
-}
+export const loginRequest = async (credentials) => {
+    const res = await api.post('/auth/login', credentials);
+    return res.data;
+};
 
-const getCatalog = async function (){
+export const fetchMe = async () => {
+    const res = await api.get('/auth/me');
+    return res.data;
+};
 
-    store.state.catalog = [];
+export const logoutRequest = async () => {
+    localStorage.removeItem('token');
+};
 
-    const data = await axios.get(store.state.url + 'products')
-        .then(function (response) {
-            for (let i = 0; i < response.data.data.length; ++i) {
-                store.state.catalog.push(response.data.data[i]);
-            }
-        })
-        .catch(error => {
-            console.log(error)
-        })
-}
+export const fetchTours = async (params = {}) => {
+    const res = await api.get('/tours', { params });
+    return unwrapList(res);
+};
 
-const addToCart = async function(item) {
+export const fetchTourById = async (id) => {
+    const res = await api.get(`/tours/${id}`);
+    return res.data;
+};
 
-    if (item.hasOwnProperty('product_id')){
+export const createTour = async (tour) => {
+    const res = await api.post('/tours', tour);
+    return res.data;
+};
 
-        const data = await axios.post(store.state.url + 'cart/' + item.product_id, item, store.getters.config)
-            .then(function (response) {
-                getCart()
-            })
-            .catch(error => {
-                console.log(error)
-            })
+export const updateTour = async (id, tour) => {
+    const res = await api.put(`/tours/${id}`, tour);
+    return res.data;
+};
 
-    } else {
+export const deleteTour = async (id) => {
+    const res = await api.delete(`/tours/${id}`);
+    return res.data;
+};
 
-        const data = await axios.post(store.state.url + 'cart/' + item.id, item, store.getters.config)
-            .then(function (response) {
-                getCart()
-            })
-            .catch(error => {
-                console.log(error)
-            })
+export const createBooking = async (payload) => {
+    const res = await api.post('/bookings', payload);
+    return res.data;
+};
 
-    }
-}
+export const fetchMyBookings = async () => {
+    const res = await api.get('/bookings/my');
+    return unwrapList(res);
+};
 
-const deleteFromCart = async function(item) {
+export const fetchAllBookings = async () => {
+    const res = await api.get('/bookings');
+    return unwrapList(res);
+};
 
-    const data = await axios.delete(store.state.url + 'cart/' + item.id, store.getters.config)
-        .then(function (response) {
-            getCart()
-        })
-        .catch(error => {
-            console.log(error)
-        })
+export const updateBookingStatus = async (id, status) => {
+    const res = await api.patch(`/bookings/${id}/status`, { status });
+    return res.data;
+};
 
-}
+export const deleteBooking = async (id) => {
+    const res = await api.delete(`/bookings/${id}`);
+    return res.data;
+};
 
-const getCart = async function() {
+export const aiRecommend = async (quiz) => {
+    const res = await api.post('/ai/recommend', quiz);
+    return res.data;
+};
 
-    store.state.cart = [];
-
-    const data = await axios.get(store.state.url + 'cart', store.getters.config)
-        .then(function (response) {
-            for (let i = 0; i < response.data.data.length; ++i) {
-                let cartItem = {
-                    itemInfo: {
-                        name: response.data.data[i].name,
-                        description:response.data.data[i].description,
-                        product_id: response.data.data[i].product_id,
-                        id: response.data.data[i].id,
-                        price: response.data.data[i].price,
-                    },
-                    count: 1
-                }
-
-                store.state.cart.push(cartItem);
-
-                // if (store.state.cart.length === 0) {
-                //     store.state.cart.push(cartItem);
-                // } else {
-                //     for (let j = 0; j < store.state.cart.length; ++j) {
-                //         if (store.state.cart[j].itemInfo.product_id === cartItem.itemInfo.product_id) {
-                //             store.state.cart[j].count += 1;
-                //         } else {
-                //             store.state.cart.push(cartItem);
-                //             j = store.state.cart.length;
-                //         }
-                //     }
-                // }
-            }
-        })
-        .catch(error => {
-            console.log(error)
-        })
-
-}
-
-const createOrder = async function() {
-    let newOrder = store.state.cart.map(item => ({item}))
-    const data = await axios.post(store.state.url + 'order', newOrder, store.getters.config)
-        .then(function (response) {
-            router.push('orders')
-        })
-        .catch(error => {
-            console.log(error)
-        })
-
-}
-
-const getOrders = async function() {
-
-    store.state.orders = [];
-
-    const data = await axios.get(store.state.url + 'order', store.getters.config)
-        .then(function (response) {
-            for (let i = 0; i < response.data.data.length; ++i) {
-                store.state.orders.push(response.data.data[i]);
-            }
-        })
-        .catch(error => {
-            console.log(error)
-        })
-
-}
-
-
-export {logout, registration, login, getCatalog, addToCart, getCart, deleteFromCart, createOrder, getOrders, getTours}
+export default api;
